@@ -1,45 +1,47 @@
 # Local Waiting Room App
 
-A Flutter application built through **Workshop 1** and **Workshop 2** of the
-Flutter workshop series.
-
-- **Workshop 1** (in the Git history): static waiting-room card with a live
-  timestamp widget.
-- **Workshop 2**: interactive local waiting room with state management and
-  Test-Driven Development.
+A Flutter waiting-room queue built across the workshop series. It is now
+**offline-first**: clients are stored in a local SQLite database and synced to
+Supabase when a backend is configured.
 
 ## Features
 
-- Add a client to the queue from a text field.
-- Remove a client with the delete button next to their name.
-- Queue counter that updates dynamically with `setState()`.
-- Business logic isolated in `WaitingRoomManager`, independent of the UI.
-- Unit tests for the manager and widget tests for the UI interactions.
+- Add and remove clients; the queue updates instantly.
+- Local persistence with SQLite (`sqflite`), so the app works without internet.
+- Background sync of unsynced clients to Supabase (`is_synced` flag).
+- Optional real-time refresh from the `clients` table.
+- Business logic in `QueueProvider` (`ChangeNotifier` + `provider`).
+- Unit tests driven by TDD, including an in-memory SQLite test setup.
 
 ## Architecture
 
 ```
 lib/
-  waiting_room_manager.dart  # Queue logic (add/remove/list clients)
-  main.dart                  # WaitingRoomApp + WaitingRoomScreen (StatefulWidget)
+  local_queue_service.dart  # SQLite persistence (local_clients table)
+  queue_provider.dart       # Queue state, offline-first sync
+  main.dart                 # Provider setup + UI
 test/
-  waiting_room_manager_test.dart  # Unit tests (TDD)
-  waiting_room_widget_test.dart   # Widget tests (TDD)
+  local_queue_service_test.dart  # In-memory SQLite unit tests
 .github/workflows/ci.yml          # flutter test + flutter analyze
 ```
 
-## TDD cycle
-
-1. **Red** — write the failing unit/widget test.
-2. **Green** — write the minimal code needed to pass.
-3. **Refactor** — improve the code with the tests as a safety net.
-
-## Getting started
+## Running
 
 ```bash
 flutter pub get
 flutter run
 ```
+
+The app runs fully offline by default. To enable Supabase sync, provide the
+credentials at build time (never commit them):
+
+```bash
+flutter run \
+  --dart-define=SUPABASE_URL=https://your-project.supabase.co \
+  --dart-define=SUPABASE_ANON_KEY=your-anon-key
+```
+
+Expected `clients` table columns: `id`, `name`, `lat`, `lng`, `created_at`.
 
 ## Tests and analysis
 
