@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:waiting_room_app/waiting_room_card.dart';
 
 void main() {
   runApp(const MyApp());
@@ -11,6 +12,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Waiting Room',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
         useMaterial3: true,
@@ -20,7 +22,7 @@ class MyApp extends StatelessWidget {
           title: const Text('Waiting Room'),
         ),
         body: const Center(
-          child: Text('Welcome to the Waiting Room!'),
+          child: WaitingRoomCard(name: 'John Doe'),
         ),
       ),
     );
