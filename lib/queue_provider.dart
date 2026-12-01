@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
+import 'package:waiting_room_app/geolocation_service.dart';
 import 'package:waiting_room_app/local_queue_service.dart';
 
 /// Holds the waiting room queue and keeps the local SQLite database in sync
@@ -12,12 +13,17 @@ import 'package:waiting_room_app/local_queue_service.dart';
 /// Writes are stored locally and uploaded in the background when a Supabase
 /// client is available.
 class QueueProvider extends ChangeNotifier {
-  QueueProvider({LocalQueueService? localDb, SupabaseClient? supabaseClient})
-    : _localDb = localDb ?? LocalQueueService(),
-      _supabase = supabaseClient;
+  QueueProvider({
+    LocalQueueService? localDb,
+    SupabaseClient? supabaseClient,
+    GeolocationService? geoService,
+  }) : _localDb = localDb ?? LocalQueueService(),
+       _supabase = supabaseClient,
+       _geoService = geoService ?? GeolocationService();
 
   final LocalQueueService _localDb;
   final SupabaseClient? _supabase;
+  final GeolocationService _geoService;
 
   List<Map<String, dynamic>> _clients = [];
   bool _initialized = false;
@@ -84,11 +90,14 @@ class QueueProvider extends ChangeNotifier {
   }
 
   Future<void> addClient(String name) async {
+    final position = await _geoService.getCurrentPosition();
+
     final newClient = {
       'id': const Uuid().v4(),
       'name': name,
-      'lat': null,
-      'lng': null,
+      // Store null when the position is unavailable instead of a fake 0, 0.
+      'lat': position?.latitude,
+      'lng': position?.longitude,
       'created_at': DateTime.now().toIso8601String(),
       'is_synced': 0,
     };
