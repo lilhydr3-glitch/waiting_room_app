@@ -1,7 +1,21 @@
 import 'package:flutter/material.dart';
-import 'package:waiting_room_app/waiting_room_manager.dart';
+import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:waiting_room_app/queue_provider.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Supabase is optional: without configuration the app works fully offline.
+  const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
+  const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+  if (supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty) {
+    await Supabase.initialize(
+      url: supabaseUrl,
+      publishableKey: supabaseAnonKey,
+    );
+  }
+
   runApp(const WaitingRoomApp());
 }
 
@@ -10,14 +24,17 @@ class WaitingRoomApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Local Waiting Room',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
-        useMaterial3: true,
+    return ChangeNotifierProvider<QueueProvider>(
+      create: (_) => QueueProvider()..initialize(),
+      child: MaterialApp(
+        title: 'Local Waiting Room',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
+          useMaterial3: true,
+        ),
+        home: const WaitingRoomScreen(),
       ),
-      home: const WaitingRoomScreen(),
     );
   }
 }
@@ -29,21 +46,15 @@ class WaitingRoomScreen extends StatefulWidget {
   State<WaitingRoomScreen> createState() => _WaitingRoomScreenState();
 }
 
-// The private _WaitingRoomScreenState class manages the widget's state.
 class _WaitingRoomScreenState extends State<WaitingRoomScreen> {
-  // Our logic manager is now part of the UI state.
-  final WaitingRoomManager _manager = WaitingRoomManager();
-  // This controller manages the text input field's value.
   final TextEditingController _controller = TextEditingController();
 
-  void _addClient() {
-    if (_controller.text.isNotEmpty) {
-      // We wrap the state change in setState() to tell Flutter to rebuild the UI.
-      setState(() {
-        _manager.addClient(_controller.text);
-        _controller.clear();
-      });
-    }
+  Future<void> _addClient(QueueProvider provider) async {
+    final name = _controller.text.trim();
+    if (name.isEmpty) return;
+
+    _controller.clear();
+    await provider.addClient(name);
   }
 
   @override
@@ -54,10 +65,11 @@ class _WaitingRoomScreenState extends State<WaitingRoomScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final provider = context.watch<QueueProvider>();
+    final clients = provider.clients;
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Local Waiting Room'),
-      ),
+      appBar: AppBar(title: const Text('Local Waiting Room')),
       body: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -68,38 +80,48 @@ class _WaitingRoomScreenState extends State<WaitingRoomScreen> {
                   child: TextField(
                     controller: _controller,
                     decoration: const InputDecoration(labelText: 'Client Name'),
+                    onSubmitted: (_) => _addClient(provider),
                   ),
                 ),
                 const SizedBox(width: 8),
                 ElevatedButton(
-                  onPressed: _addClient,
+                  onPressed: () => _addClient(provider),
                   child: const Text('Add'),
                 ),
               ],
             ),
             const SizedBox(height: 16),
-            // The Text widget dynamically shows the queue length.
-            Text('Clients in Queue: ${_manager.clients.length}'),
+            Text('Clients in Queue: ${clients.length}'),
             Expanded(
-              child: ListView.builder(
-                itemCount: _manager.clients.length,
-                itemBuilder: (context, index) {
-                  final clientName = _manager.clients[index];
-                  return Card(
-                    child: ListTile(
-                      title: Text(clientName),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.delete),
-                        onPressed: () {
-                          setState(() {
-                            _manager.removeClient(clientName);
-                          });
-                        },
-                      ),
+              child: clients.isEmpty
+                  ? const Center(child: Text('The queue is empty.'))
+                  : ListView.builder(
+                      itemCount: clients.length,
+                      itemBuilder: (context, index) {
+                        final client = clients[index];
+                        final lat = client['lat'];
+                        final lng = client['lng'];
+
+                        return Card(
+                          child: ListTile(
+                            title: Text(client['name'] as String),
+                            subtitle: Text(
+                              lat == null
+                                  ? 'Location not captured'
+                                  : 'Location: '
+                                        '${lat.toStringAsFixed(4)}, '
+                                        '${lng.toStringAsFixed(4)}',
+                            ),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.delete),
+                              onPressed: () => context
+                                  .read<QueueProvider>()
+                                  .removeClient(client['id'] as String),
+                            ),
+                          ),
+                        );
+                      },
                     ),
-                  );
-                },
-              ),
             ),
           ],
         ),
